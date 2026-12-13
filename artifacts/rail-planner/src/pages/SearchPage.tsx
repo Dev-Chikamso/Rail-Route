@@ -1,31 +1,10 @@
 import { STATIONS, SYSTEM_STATUS } from "@/lib/data";
 import { RouteSearchForm } from "@/components/RouteSearchForm";
 import { FavoritesHistoryPanel, useFavoritesHistory } from "@/components/FavoritesHistory";
-import { Clock, ShieldCheck, Map, ArrowRight, Radio, MapPin, Train, Navigation, Users, Zap, TrendingUp, AlertCircle } from "lucide-react";
+import { Clock, ShieldCheck, Map, ArrowRight, Radio, MapPin, Navigation, Users, AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "wouter";
 import { useGeolocation } from "@/hooks/useGeolocation";
-
-const STATS = [
-  { label: "Train Routes", value: "35+", icon: Train },
-  { label: "Stations", value: "44", icon: MapPin },
-  { label: "Daily Services", value: "28", icon: Clock },
-  { label: "Lines Active", value: "6", icon: Zap },
-];
-
-const POPULAR_ROUTES = [
-  { from: "marina-blue", to: "okokomaiko", fl: "Marina", tl: "Okokomaiko", line: "Blue", color: "blue" },
-  { from: "agbado", to: "marina-red", fl: "Agbado", tl: "Marina", line: "Red", color: "red" },
-  { from: "iddo", to: "ibadan", fl: "Lagos", tl: "Ibadan", line: "NRC", color: "green" },
-  { from: "idu", to: "kaduna", fl: "Abuja", tl: "Kaduna", line: "SGR", color: "purple" },
-];
-
-const LINE_COLORS: Record<string, string> = {
-  blue: "bg-blue-600",
-  red: "bg-red-600",
-  green: "bg-green-700",
-  purple: "bg-purple-700",
-};
 
 export default function SearchPage() {
   const { favorites, history, addToHistory, toggleFavorite, isFavorite, clearHistory } = useFavoritesHistory();
@@ -97,14 +76,7 @@ export default function SearchPage() {
           </div>
 
           {/* Stats row */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto">
-            {STATS.map(({ label, value, icon: Icon }) => (
-              <div key={label} className="bg-white/10 backdrop-blur-sm border border-white/15 rounded-xl p-3 text-center">
-                <Icon className="w-5 h-5 mx-auto mb-1 text-secondary" />
-                <div className="text-2xl font-extrabold">{value}</div>
-                <div className="text-xs text-primary-foreground/70">{label}</div>
-              </div>
-            ))}
+          <div className="max-w-2xl mx-auto">
           </div>
         </div>
       </section>
@@ -123,28 +95,6 @@ export default function SearchPage() {
           </div>
         )}
 
-        {/* Popular Routes */}
-        <div className="mb-10">
-          <div className="flex items-center gap-2 mb-4">
-            <TrendingUp className="w-5 h-5 text-primary" />
-            <h2 className="text-xl font-bold">Popular Routes</h2>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {POPULAR_ROUTES.map(({ from, to, fl, tl, line, color }) => (
-              <a key={`${from}-${to}`} href={`/results?from=${from}&to=${to}`}
-                className="bg-card border rounded-xl p-4 hover:border-primary hover:shadow-md transition-all group">
-                <div className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full text-white mb-3 ${LINE_COLORS[color]}`}>
-                  {line}
-                </div>
-                <div className="flex items-center gap-2 text-sm font-semibold flex-wrap">
-                  <span>{fl}</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-muted-foreground shrink-0 group-hover:text-primary transition-colors" />
-                  <span>{tl}</span>
-                </div>
-              </a>
-            ))}
-          </div>
-        </div>
 
         {/* Feature cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
