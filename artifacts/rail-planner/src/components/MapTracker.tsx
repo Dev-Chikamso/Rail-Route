@@ -30,6 +30,28 @@ const STATION_COORDS: Record<string, [number, number]> = {
   sapele: [5.8833, 5.6833],
   "benin-city": [6.3350, 5.6037],
   apapa: [6.4500, 3.3667],
+  // LAMATA Blue Line
+  "marina-blue": [6.4510, 3.3958],
+  "national-theatre": [6.4698, 3.3772],
+  iganmu: [6.4750, 3.3600],
+  alaka: [6.4850, 3.3500],
+  surulere: [6.4969, 3.3515],
+  ojuelegba: [6.5050, 3.3600],
+  itire: [6.5100, 3.3450],
+  kilo: [6.5150, 3.3350],
+  ijesha: [6.5200, 3.3250],
+  oshodi: [6.5567, 3.3350],
+  isolo: [6.5350, 3.3100],
+  ikotun: [6.5200, 3.2900],
+  igando: [6.5100, 3.2700],
+  festac: [6.4700, 3.2700],
+  "iyana-iba": [6.4600, 3.2200],
+  okokomaiko: [6.4500, 3.1800],
+  // LAMATA Red Line
+  "marina-red": [6.4510, 3.3958],
+  ikeja: [6.5954, 3.3378],
+  mushin: [6.5350, 3.3550],
+  yaba: [6.5050, 3.3750],
 };
 
 const ZOOM_PRESETS = [

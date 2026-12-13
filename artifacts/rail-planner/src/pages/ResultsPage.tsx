@@ -1,10 +1,11 @@
 import { useLocation, Link } from "wouter";
 import { format } from "date-fns";
-import { ArrowLeft, Clock, MapPin, AlertTriangle, ChevronDown, CheckCircle2, Map, Ticket } from "lucide-react";
+import { ArrowLeft, Clock, MapPin, AlertTriangle, ChevronDown, CheckCircle2, Map, Ticket, Navigation, Users } from "lucide-react";
 import { searchRoutes } from "@/lib/data";
 import type { TrainRoute } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatDuration, formatTime } from "@/lib/utils";
 import { useState, useMemo } from "react";
 import {
@@ -90,12 +91,28 @@ function RouteCard({ route, isFastest = false, from, to, dateStr }: { route: Tra
         </div>
       </div>
 
-      <div className="px-6 pb-4">
+      <div className="px-6 pb-4 flex gap-2">
         <Button
-          className="w-full h-11 bg-secondary text-secondary-foreground hover:bg-secondary/90 font-bold gap-2"
+          className="flex-1 h-11 bg-secondary text-secondary-foreground hover:bg-secondary/90 font-bold gap-2"
           onClick={() => setLocation(`/book?routeId=${route.id}&from=${from}&to=${to}&date=${dateStr}`)}
         >
           <Ticket className="w-4 h-4" /> Book Ticket
+        </Button>
+        <Button
+          variant="outline"
+          className="h-11 px-3 gap-1.5 border-primary text-primary hover:bg-primary hover:text-primary-foreground"
+          onClick={() => setLocation(`/trip?from=${from}&to=${to}`)}
+          title="Start live trip tracker"
+        >
+          <Navigation className="w-4 h-4" /> Track
+        </Button>
+        <Button
+          variant="outline"
+          className="h-11 px-3 gap-1.5"
+          onClick={() => setLocation(`/live-status?from=${from}&to=${to}`)}
+          title="Check live status from other passengers"
+        >
+          <Users className="w-4 h-4" />
         </Button>
       </div>
 
