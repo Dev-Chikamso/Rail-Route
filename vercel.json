@@ -6,7 +6,5 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" }
   ],
-  "env": {
-    "DATABASE_URL": "@database_url"
-  }
+  "env": {}
 }
