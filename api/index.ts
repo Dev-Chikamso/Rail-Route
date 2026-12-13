@@ -1,4 +1,5 @@
-// Vercel serverless entry — wraps the Express app
-import app from "../artifacts/api-server/src/app.js";
+// Vercel serverless entry — wraps the pre-built Express app
+// @ts-ignore
+import app from "../artifacts/api-server/dist/index.mjs";
 
 export default app;
