@@ -5,7 +5,10 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
 import SearchPage from '@/pages/SearchPage';
 import ResultsPage from '@/pages/ResultsPage';
+import StatusPage from '@/pages/StatusPage';
+import MapPage from '@/pages/MapPage';
 import TripPage from '@/pages/TripPage';
+import LiveStatusPage from '@/pages/LiveStatusPage';
 import BookingPage from '@/pages/BookingPage';
 import MyTicketsPage from '@/pages/MyTicketsPage';
 import NotFound from '@/pages/not-found';
@@ -27,7 +30,10 @@ function Router() {
         <Switch>
           <Route path="/" component={SearchPage} />
           <Route path="/results" component={ResultsPage} />
+          <Route path="/status" component={StatusPage} />
+          <Route path="/map" component={MapPage} />
           <Route path="/trip" component={TripPage} />
+          <Route path="/live-status" component={LiveStatusPage} />
           <Route path="/book" component={BookingPage} />
           <Route path="/tickets" component={MyTicketsPage} />
           <Route component={NotFound} />
