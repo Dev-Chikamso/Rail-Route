@@ -1,197 +1,229 @@
-import { useState, useEffect } from "react";
-import { STATIONS, TIMETABLE_EXPORT } from "@/lib/data";
-import { getTripState, TripState } from "@/lib/tripStore";
+import { useState, useEffect, useCallback } from "react";
+import { BLUE_LINE_STATIONS_FRONTEND } from "@/lib/data";
+import { journeyApi, getPersistedJourneyId, type MatchingJourney } from "@/lib/journeyApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CheckCircle2, AlertTriangle, Clock, Users, Radio, Info } from "lucide-react";
+import { AlertTriangle, Users, Radio, Info } from "lucide-react";
 
-function fmt(mins: number | null): string {
-  if (mins === null || mins < 0) return "—";
-  if (mins < 60) return `${mins} min`;
-  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+function fmtNum(v: number | null | undefined, decimals = 2): string {
+  if (v == null) return "Unavailable";
+  return v.toLocaleString(undefined, { maximumFractionDigits: decimals });
 }
+
+const POLL_INTERVAL = 30_000;
 
 export default function LiveStatusPage() {
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
-  const [liveTrip, setLiveTrip] = useState<TripState>(getTripState);
+  const [matches, setMatches] = useState<MatchingJourney[]>([]);
+  const [boardingStation, setBoardingStation] = useState("");
+  const [status, setStatus] = useState<"idle" | "searching" | "waiting" | "found" | "error">("idle");
+  const [errorMsg, setErrorMsg] = useState("");
 
-  // Poll localStorage for User A's updates
+  const originIdx = BLUE_LINE_STATIONS_FRONTEND.findIndex((s) => s.id === fromId);
+  const destOptions = originIdx >= 0 ? BLUE_LINE_STATIONS_FRONTEND.slice(originIdx + 1) : BLUE_LINE_STATIONS_FRONTEND;
+
+  // Route summary
+  const routeSummary = (() => {
+    if (!fromId || !toId) return null;
+    const fi = BLUE_LINE_STATIONS_FRONTEND.findIndex((s) => s.id === fromId);
+    const ti = BLUE_LINE_STATIONS_FRONTEND.findIndex((s) => s.id === toId);
+    if (fi < 0 || ti <= fi) return null;
+    const seg = BLUE_LINE_STATIONS_FRONTEND.slice(fi, ti + 1);
+    const dur = (ti - fi) * 2.92;
+    return `${seg.map((s) => s.name).join(" → ")} | Scheduled: ${dur.toFixed(2)} min`;
+  })();
+
+  const fetchMatches = useCallback(async () => {
+    if (!fromId || !toId) return;
+    setStatus("searching");
+    try {
+      const excludeId = getPersistedJourneyId() ?? undefined;
+      const data = await journeyApi.getMatchingJourneys(fromId, toId, excludeId);
+      setMatches(data.matches);
+      setBoardingStation(data.boarding_station);
+      setStatus(data.matches.length > 0 ? "found" : "waiting");
+    } catch (e: unknown) {
+      setErrorMsg((e as Error).message);
+      setStatus("error");
+    }
+  }, [fromId, toId]);
+
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "nrc_trip_state") setLiveTrip(getTripState());
-    };
-    window.addEventListener("storage", onStorage);
-    const poll = setInterval(() => setLiveTrip(getTripState()), 5000);
-    return () => { window.removeEventListener("storage", onStorage); clearInterval(poll); };
-  }, []);
-
-  const myRoute = TIMETABLE_EXPORT.find(
-    (t) => t.stops.includes(fromId) && t.stops.includes(toId) && t.stops.indexOf(fromId) < t.stops.indexOf(toId)
-  );
-
-  // Find shared station between User B's route and User A's active trip
-  const sharedStation = (() => {
-    if (!liveTrip.active || !myRoute) return null;
-    // The station User B is going FROM — check if it's on User A's route
-    const aStops = TIMETABLE_EXPORT.find(
-      (t) => t.stops.includes(liveTrip.fromId) && t.stops.includes(liveTrip.toId)
-    )?.stops ?? [];
-    return aStops.includes(fromId) ? fromId : aStops.includes(toId) ? toId : null;
-  })();
-
-  const sharedStationName = STATIONS.find((s) => s.id === sharedStation)?.name ?? sharedStation;
-
-  // Delay calc: compare User A's ETA to static duration
-  const delayMins = (() => {
-    if (!liveTrip.active || liveTrip.etaMins === null || !liveTrip.staticDurationMins) return null;
-    const elapsed = liveTrip.startedAt ? Math.round((Date.now() - liveTrip.startedAt) / 60000) : 0;
-    const expectedRemaining = liveTrip.staticDurationMins - elapsed;
-    return liveTrip.etaMins - expectedRemaining;
-  })();
-
-  const isOnTime = delayMins !== null && delayMins <= 2;
-  const isDelayed = delayMins !== null && delayMins > 2;
+    if (!fromId || !toId) { setMatches([]); setStatus("idle"); return; }
+    fetchMatches();
+    const id = setInterval(fetchMatches, POLL_INTERVAL);
+    return () => clearInterval(id);
+  }, [fromId, toId, fetchMatches]);
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20 pt-8">
       <div className="container mx-auto px-4 max-w-2xl">
-        <div className="mb-8">
+        <div className="mb-6">
           <h1 className="text-3xl font-extrabold tracking-tight mb-1 flex items-center gap-2">
             <Users className="w-7 h-7 text-primary" /> Live Train Status
           </h1>
           <p className="text-muted-foreground text-sm">
-            User B — see real-time train progress shared by other passengers.
+            See real-time train progress shared by other passengers on the Blue Line.
           </p>
         </div>
 
-        {/* User B route selection */}
-        <Card className="shadow-sm mb-6">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-sm">Your Journey</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
+        {/* Route selector */}
+        <Card className="shadow-sm mb-4">
+          <CardHeader className="p-4 pb-2"><CardTitle className="text-sm">Your Journey</CardTitle></CardHeader>
+          <CardContent className="p-4 pt-0 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1 block">From</label>
-                <Select value={fromId} onValueChange={setFromId}>
+                <Select value={fromId} onValueChange={(v) => { setFromId(v); setToId(""); }}>
                   <SelectTrigger><SelectValue placeholder="Departure" /></SelectTrigger>
                   <SelectContent>
-                    {STATIONS.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    {BLUE_LINE_STATIONS_FRONTEND.slice(0, -1).map((s) => (
+                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1 block">To</label>
-                <Select value={toId} onValueChange={setToId}>
+                <Select value={toId} onValueChange={setToId} disabled={!fromId}>
                   <SelectTrigger><SelectValue placeholder="Destination" /></SelectTrigger>
                   <SelectContent>
-                    {STATIONS.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    {destOptions.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
+            {routeSummary && <p className="text-xs text-muted-foreground">{routeSummary}</p>}
           </CardContent>
         </Card>
 
-        {/* Live trip from User A */}
-        {!liveTrip.active ? (
-          <Card className="shadow-sm border-dashed border-2 bg-transparent">
-            <CardContent className="p-8 text-center text-muted-foreground">
-              <Radio className="w-8 h-8 mx-auto mb-3 opacity-40" />
-              <p className="font-medium">No active trip being shared.</p>
-              <p className="text-sm mt-1">When another passenger starts a trip, their data will appear here.</p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {/* Active trip banner */}
-            <Card className="shadow-sm border-green-200 bg-green-50">
-              <CardContent className="p-4 flex items-center justify-between flex-wrap gap-3">
-                <div>
-                  <p className="font-bold text-green-900">{liveTrip.lineName}</p>
-                  <p className="text-xs text-green-700 mt-0.5">
-                    {STATIONS.find((s) => s.id === liveTrip.fromId)?.name} →{" "}
-                    {STATIONS.find((s) => s.id === liveTrip.toId)?.name}
-                  </p>
-                </div>
-                <Badge className="bg-green-600 text-white border-transparent">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white mr-1.5 animate-pulse inline-block" />
-                  Live Data
-                </Badge>
-              </CardContent>
-            </Card>
+        {/* Matching trains section */}
+        <Card className="shadow-sm">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-base flex items-center justify-between">
+              <span>Matching trains</span>
+              {status === "searching" && (
+                <span className="text-xs text-muted-foreground font-normal flex items-center gap-1">
+                  <Radio className="w-3 h-3 animate-pulse" /> Searching...
+                </span>
+              )}
+              {(status === "found" || status === "waiting") && (
+                <span className="text-xs text-muted-foreground font-normal">Refreshes every 30s</span>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+            <p className="text-xs text-muted-foreground mb-4">
+              Matching starts automatically when you choose your route and refreshes every 30 seconds. Using the 40-minute service-headway assumption, journeys with a report up to 40 minutes old can appear. Reports older than five minutes are marked stale and have no live ETA.
+            </p>
 
-            {/* Shared station status */}
-            {sharedStation ? (
-              <Card className="shadow-sm">
-                <CardHeader className="p-4 pb-2">
-                  <CardTitle className="text-sm flex items-center gap-2">
-                    <Info className="w-4 h-4 text-primary" /> Status at {sharedStationName}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-4 pt-0 space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-muted/50 rounded-lg p-3">
-                      <p className="text-xs text-muted-foreground mb-1">ETA to destination</p>
-                      <p className="text-xl font-extrabold">{fmt(liveTrip.etaMins)}</p>
-                    </div>
-                    <div className="bg-muted/50 rounded-lg p-3">
-                      <p className="text-xs text-muted-foreground mb-1">Static schedule</p>
-                      <p className="text-xl font-extrabold">{fmt(liveTrip.staticDurationMins)}</p>
-                    </div>
-                  </div>
+            {/* Matches area */}
+            <div aria-live="polite">
+              {status === "idle" && (
+                <p className="text-sm text-muted-foreground text-center py-6">Select your route above to see matching trains.</p>
+              )}
 
-                  {delayMins !== null && (
-                    <div className={`rounded-lg p-4 flex items-start gap-3 ${isOnTime ? "bg-green-50 border border-green-200" : "bg-amber-50 border border-amber-200"}`}>
-                      {isOnTime ? (
-                        <CheckCircle2 className="w-5 h-5 text-green-600 shrink-0 mt-0.5" />
-                      ) : (
-                        <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <p className={`font-bold text-sm ${isOnTime ? "text-green-800" : "text-amber-800"}`}>
-                          {isOnTime ? "On Time" : `Delayed ~${delayMins} min`}
-                        </p>
-                        <p className={`text-xs mt-0.5 ${isOnTime ? "text-green-700" : "text-amber-700"}`}>
-                          {isOnTime
-                            ? `Arriving at ${sharedStationName} on schedule.`
-                            : `Expected ${fmt(delayMins)} behind schedule at ${sharedStationName}.`}
-                        </p>
+              {status === "searching" && (
+                <p className="text-sm text-muted-foreground">Searching for matching journeys...</p>
+              )}
+
+              {status === "error" && (
+                <p className="text-sm text-destructive">{errorMsg}</p>
+              )}
+
+              {(status === "waiting") && (
+                <p className="text-sm text-muted-foreground">No fresh matching train updates yet.</p>
+              )}
+
+              {status === "found" && matches.map((match) => {
+                const isStale = match.location_is_stale;
+                const isFarFromRoute = match.is_near_route === false;
+
+                const loc = match.current_location;
+                const coords = loc
+                  ? `${fmtNum(loc.latitude, 6)}, ${fmtNum(loc.longitude, 6)}`
+                  : "Unavailable";
+
+                const etaValue = isStale
+                  ? "Unavailable (report is stale)"
+                  : match.estimated_time_to_boarding_min == null
+                  ? "Waiting for a usable speed estimate"
+                  : `${fmtNum(match.estimated_time_to_boarding_min, 1)} min (approx.)`;
+
+                const distValue = match.distance_to_boarding_km == null
+                  ? "Unavailable"
+                  : `${fmtNum(match.distance_to_boarding_km, 3)} km (straight-line)`;
+
+                const speedValue = match.measured_speed_kmh == null
+                  ? "Waiting for another report"
+                  : `${fmtNum(match.measured_speed_kmh, 2)} km/h`;
+
+                let noteText = "";
+                if (isStale) {
+                  noteText = "The report is over five minutes old; the distance is from the last reported GPS and no live ETA is available.";
+                } else if (isFarFromRoute) {
+                  noteText = `GPS is ${fmtNum(match.distance_from_route_km, 3)} km from the mapped Blue Line; the straight-line distance and ETA may be inaccurate.`;
+                } else if (match.estimated_time_to_boarding_min == null) {
+                  noteText = "An ETA appears after the reports provide a usable speed estimate.";
+                }
+
+                return (
+                  <article key={match.journey_id} className="border rounded-xl p-4 mb-3 bg-white shadow-sm">
+                    {/* Match header */}
+                    <div className="flex items-start justify-between gap-2 flex-wrap mb-3">
+                      <h3 className="font-bold text-base">{match.origin_station} → {match.destination_station}</h3>
+                      <Badge className={
+                        isStale || isFarFromRoute
+                          ? "bg-amber-100 text-amber-800 border-amber-300"
+                          : "bg-green-100 text-green-800 border-green-300"
+                      }>
+                        {isStale ? "Stale report" : isFarFromRoute ? "GPS far from mapped line" : "Fresh report"}
+                      </Badge>
+                    </div>
+
+                    {/* Metric grid — mirrors Railway_Tracker exactly */}
+                    <div className="grid grid-cols-2 gap-2 mb-3">
+                      {[
+                        ["Latest GPS", coords],
+                        [`Distance to your From stop`, distValue],
+                        ["Measured speed", speedValue],
+                        [`ETA to your From stop`, etaValue],
+                      ].map(([label, value]) => (
+                        <div key={label} className="bg-muted/50 rounded-lg p-3 border">
+                          <p className="text-xs text-muted-foreground mb-1">{label}</p>
+                          <p className="font-bold text-sm break-words">{value}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Note */}
+                    {noteText && (
+                      <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <p className="text-xs text-amber-800">{noteText}</p>
                       </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ) : fromId && toId ? (
-              <Card className="shadow-sm">
-                <CardContent className="p-5 flex items-start gap-3 text-muted-foreground">
-                  <Info className="w-5 h-5 shrink-0 mt-0.5" />
-                  <p className="text-sm">
-                    The active shared trip doesn't pass through your selected stations. Try a different route.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : null}
+                    )}
 
-            {/* Speed info */}
-            {liveTrip.speedKmh !== null && (
-              <Card className="shadow-sm">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <Clock className="w-5 h-5 text-muted-foreground shrink-0" />
-                  <div className="text-sm">
-                    <span className="font-semibold">Current speed: </span>
-                    <span>{Math.round(liveTrip.speedKmh)} km/h</span>
-                    <span className="text-muted-foreground ml-2 text-xs">
-                      · Last updated {new Date(liveTrip.lastUpdated).toLocaleTimeString()}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        )}
+                    {/* Footer */}
+                    <div className="flex justify-between text-xs text-muted-foreground flex-wrap gap-1 pt-2 border-t">
+                      <span>Journey ID: {match.journey_id.slice(0, 16)}…</span>
+                      <span>Updated {match.age_seconds}s ago</span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
+        <p className="text-xs text-amber-700 flex items-start gap-1.5 mt-4">
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          Automatic updates require this page to remain open; browsers may delay timers in the background. Map-derived station coordinates are approximate and must be verified.
+        </p>
       </div>
     </div>
   );

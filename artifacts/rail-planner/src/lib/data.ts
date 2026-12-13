@@ -225,6 +225,23 @@ export function searchRoutes(fromQuery: string, toQuery: string, date: Date): Se
 // Exported for TripPage / LiveStatusPage
 export const TIMETABLE_EXPORT = TIMETABLE;
 
+// Blue Line stations for TripPage / LiveStatusPage (matches Railway_Tracker station IDs)
+export const BLUE_LINE_STATIONS_FRONTEND = [
+  { id: "BL-MAR", name: "Marina" },
+  { id: "BL-EER", name: "Ebute Ero" },
+  { id: "BL-ID",  name: "Iddo" },
+  { id: "BL-NAT", name: "National Theatre" },
+  { id: "BL-IGA", name: "Iganmu" },
+  { id: "BL-ALA", name: "Alaba" },
+  { id: "BL-MIL", name: "Mile 2" },
+  { id: "BL-FES", name: "Festac" },
+  { id: "BL-ALK", name: "Alakija" },
+  { id: "BL-TRD", name: "Trade Fair" },
+  { id: "BL-VOL", name: "Volkswagen" },
+  { id: "BL-LAS", name: "LASU" },
+  { id: "BL-OKO", name: "Okokomaiko" },
+];
+
 export const SYSTEM_STATUS = {
   overallStatus: "operational" as const,
   dataSources: [
