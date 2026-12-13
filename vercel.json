@@ -1,5 +1,5 @@
 {
-  "buildCommand": "pnpm --filter @workspace/api-server build && pnpm --filter @workspace/rail-planner build",
+  "buildCommand": "pnpm --filter @workspace/api-server build && pnpm --filter nrc-route-planner build",
   "outputDirectory": "artifacts/rail-planner/dist",
   "installCommand": "pnpm install --no-frozen-lockfile",
   "framework": null,
