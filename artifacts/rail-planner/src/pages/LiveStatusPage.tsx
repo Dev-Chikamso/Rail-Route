@@ -1,9 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import { BLUE_LINE_STATIONS_FRONTEND } from "@/lib/data";
 import { journeyApi, getPersistedJourneyId, type MatchingJourney } from "@/lib/journeyApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertTriangle, Users, Radio, Info } from "lucide-react";
 
 function fmtNum(v: number | null | undefined, decimals = 2): string {
@@ -21,19 +19,14 @@ export default function LiveStatusPage() {
   const [status, setStatus] = useState<"idle" | "searching" | "waiting" | "found" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const originIdx = BLUE_LINE_STATIONS_FRONTEND.findIndex((s) => s.id === fromId);
-  const destOptions = originIdx >= 0 ? BLUE_LINE_STATIONS_FRONTEND.slice(originIdx + 1) : BLUE_LINE_STATIONS_FRONTEND;
-
-  // Route summary
-  const routeSummary = (() => {
-    if (!fromId || !toId) return null;
-    const fi = BLUE_LINE_STATIONS_FRONTEND.findIndex((s) => s.id === fromId);
-    const ti = BLUE_LINE_STATIONS_FRONTEND.findIndex((s) => s.id === toId);
-    if (fi < 0 || ti <= fi) return null;
-    const seg = BLUE_LINE_STATIONS_FRONTEND.slice(fi, ti + 1);
-    const dur = (ti - fi) * 2.92;
-    return `${seg.map((s) => s.name).join(" → ")} | Scheduled: ${dur.toFixed(2)} min`;
-  })();
+  // Restore route from active journey
+  useEffect(() => {
+    const id = getPersistedJourneyId();
+    if (!id) return;
+    journeyApi.getJourney(id).then((j) => {
+      if (j.active) { setFromId(j.origin_station_id); setToId(j.destination_station_id); }
+    }).catch(() => {});
+  }, []);
 
   const fetchMatches = useCallback(async () => {
     if (!fromId || !toId) return;
@@ -69,37 +62,6 @@ export default function LiveStatusPage() {
           </p>
         </div>
 
-        {/* Route selector */}
-        <Card className="shadow-sm mb-4">
-          <CardHeader className="p-4 pb-2"><CardTitle className="text-sm">Your Journey</CardTitle></CardHeader>
-          <CardContent className="p-4 pt-0 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1 block">From</label>
-                <Select value={fromId} onValueChange={(v) => { setFromId(v); setToId(""); }}>
-                  <SelectTrigger><SelectValue placeholder="Departure" /></SelectTrigger>
-                  <SelectContent>
-                    {BLUE_LINE_STATIONS_FRONTEND.slice(0, -1).map((s) => (
-                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1 block">To</label>
-                <Select value={toId} onValueChange={setToId} disabled={!fromId}>
-                  <SelectTrigger><SelectValue placeholder="Destination" /></SelectTrigger>
-                  <SelectContent>
-                    {destOptions.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            {routeSummary && <p className="text-xs text-muted-foreground">{routeSummary}</p>}
-          </CardContent>
-        </Card>
 
         {/* Matching trains section */}
         <Card className="shadow-sm">

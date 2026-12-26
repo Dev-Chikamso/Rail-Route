@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Train, Activity, Menu, X, Map, Ticket, Navigation } from "lucide-react";
+import { Train, Menu, X, Map, Ticket, Users } from "lucide-react";
 import { useState } from "react";
 
 export function Navbar() {
@@ -8,7 +8,7 @@ export function Navbar() {
   const navLinks = [
     { href: "/", label: "Plan Route", icon: Train },
     { href: "/map", label: "Live Map", icon: Map },
-    { href: "/trip", label: "My Trip", icon: Navigation },
+    { href: "/live-status", label: "Live Status", icon: Users },
     { href: "/tickets", label: "My Tickets", icon: Ticket },
   ];
 
