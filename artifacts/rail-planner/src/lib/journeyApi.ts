@@ -1,6 +1,7 @@
 // Journey API client — talks to the Express backend (Railway_Tracker logic)
 
-const BASE = "/api/blue-line";
+const API_ROOT = (import.meta as unknown as { env: Record<string, string> }).env.VITE_API_URL ?? "";
+const BASE = `${API_ROOT}/api/blue-line`;
 
 export interface GpsPing {
   lat: number;

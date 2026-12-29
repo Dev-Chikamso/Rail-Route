@@ -4,6 +4,22 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, Users, Radio, Info } from "lucide-react";
 
+const BLUE_LINE_STATIONS = [
+  { id: "BL-MAR", name: "Marina" },
+  { id: "BL-EER", name: "Ebute Ero" },
+  { id: "BL-ID",  name: "Iddo" },
+  { id: "BL-NAT", name: "National Theatre" },
+  { id: "BL-IGA", name: "Iganmu" },
+  { id: "BL-ALA", name: "Alaba" },
+  { id: "BL-MIL", name: "Mile 2" },
+  { id: "BL-FES", name: "Festac" },
+  { id: "BL-ALK", name: "Alakija" },
+  { id: "BL-TRD", name: "Trade Fair" },
+  { id: "BL-VOL", name: "Volkswagen" },
+  { id: "BL-LAS", name: "LASU" },
+  { id: "BL-OKO", name: "Okokomaiko" },
+];
+
 function fmtNum(v: number | null | undefined, decimals = 2): string {
   if (v == null) return "Unavailable";
   return v.toLocaleString(undefined, { maximumFractionDigits: decimals });
@@ -62,6 +78,39 @@ export default function LiveStatusPage() {
           </p>
         </div>
 
+        {/* Route selector */}
+        <Card className="shadow-sm mb-3">
+          <CardContent className="p-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">From</label>
+                <select
+                  value={fromId}
+                  onChange={(e) => setFromId(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
+                >
+                  <option value="">Select station</option>
+                  {BLUE_LINE_STATIONS.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">To</label>
+                <select
+                  value={toId}
+                  onChange={(e) => setToId(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
+                >
+                  <option value="">Select station</option>
+                  {BLUE_LINE_STATIONS.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Matching trains section */}
         <Card className="shadow-sm">
@@ -80,62 +129,45 @@ export default function LiveStatusPage() {
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <p className="text-xs text-muted-foreground mb-4">
-              Matching starts automatically when you choose your route and refreshes every 30 seconds. Using the 40-minute service-headway assumption, journeys with a report up to 40 minutes old can appear. Reports older than five minutes are marked stale and have no live ETA.
+              Reports up to 40 minutes old may appear. Reports older than 5 minutes are marked stale and have no live ETA.
             </p>
 
-            {/* Matches area */}
             <div aria-live="polite">
               {status === "idle" && (
                 <p className="text-sm text-muted-foreground text-center py-6">Select your route above to see matching trains.</p>
               )}
-
               {status === "searching" && (
                 <p className="text-sm text-muted-foreground">Searching for matching journeys...</p>
               )}
-
               {status === "error" && (
                 <p className="text-sm text-destructive">{errorMsg}</p>
               )}
-
-              {(status === "waiting") && (
+              {status === "waiting" && (
                 <p className="text-sm text-muted-foreground">No fresh matching train updates yet.</p>
               )}
 
               {status === "found" && matches.map((match) => {
                 const isStale = match.location_is_stale;
                 const isFarFromRoute = match.is_near_route === false;
-
                 const loc = match.current_location;
-                const coords = loc
-                  ? `${fmtNum(loc.latitude, 6)}, ${fmtNum(loc.longitude, 6)}`
-                  : "Unavailable";
-
+                const coords = loc ? `${fmtNum(loc.latitude, 6)}, ${fmtNum(loc.longitude, 6)}` : "Unavailable";
                 const etaValue = isStale
-                  ? "Unavailable (report is stale)"
+                  ? "Unavailable (stale)"
                   : match.estimated_time_to_boarding_min == null
-                  ? "Waiting for a usable speed estimate"
-                  : `${fmtNum(match.estimated_time_to_boarding_min, 1)} min (approx.)`;
-
-                const distValue = match.distance_to_boarding_km == null
-                  ? "Unavailable"
-                  : `${fmtNum(match.distance_to_boarding_km, 3)} km (straight-line)`;
-
-                const speedValue = match.measured_speed_kmh == null
-                  ? "Waiting for another report"
-                  : `${fmtNum(match.measured_speed_kmh, 2)} km/h`;
-
-                let noteText = "";
-                if (isStale) {
-                  noteText = "The report is over five minutes old; the distance is from the last reported GPS and no live ETA is available.";
-                } else if (isFarFromRoute) {
-                  noteText = `GPS is ${fmtNum(match.distance_from_route_km, 3)} km from the mapped Blue Line; the straight-line distance and ETA may be inaccurate.`;
-                } else if (match.estimated_time_to_boarding_min == null) {
-                  noteText = "An ETA appears after the reports provide a usable speed estimate.";
-                }
+                  ? "Waiting for speed estimate"
+                  : `${fmtNum(match.estimated_time_to_boarding_min, 1)} min`;
+                const distValue = match.distance_to_boarding_km == null ? "Unavailable" : `${fmtNum(match.distance_to_boarding_km, 3)} km`;
+                const speedValue = match.measured_speed_kmh == null ? "Waiting..." : `${fmtNum(match.measured_speed_kmh, 2)} km/h`;
+                const noteText = isStale
+                  ? "Report is over 5 min old; no live ETA available."
+                  : isFarFromRoute
+                  ? `GPS is ${fmtNum(match.distance_from_route_km, 3)} km from the Blue Line; ETA may be inaccurate.`
+                  : match.estimated_time_to_boarding_min == null
+                  ? "ETA appears after a usable speed estimate is available."
+                  : "";
 
                 return (
                   <article key={match.journey_id} className="border rounded-xl p-4 mb-3 bg-white shadow-sm">
-                    {/* Match header */}
                     <div className="flex items-start justify-between gap-2 flex-wrap mb-3">
                       <h3 className="font-bold text-base">{match.origin_station} → {match.destination_station}</h3>
                       <Badge className={
@@ -143,17 +175,15 @@ export default function LiveStatusPage() {
                           ? "bg-amber-100 text-amber-800 border-amber-300"
                           : "bg-green-100 text-green-800 border-green-300"
                       }>
-                        {isStale ? "Stale report" : isFarFromRoute ? "GPS far from mapped line" : "Fresh report"}
+                        {isStale ? "Stale" : isFarFromRoute ? "GPS off-route" : "Fresh"}
                       </Badge>
                     </div>
-
-                    {/* Metric grid — mirrors Railway_Tracker exactly */}
                     <div className="grid grid-cols-2 gap-2 mb-3">
                       {[
                         ["Latest GPS", coords],
-                        [`Distance to your From stop`, distValue],
+                        [`Distance to ${boardingStation || "your stop"}`, distValue],
                         ["Measured speed", speedValue],
-                        [`ETA to your From stop`, etaValue],
+                        [`ETA to ${boardingStation || "your stop"}`, etaValue],
                       ].map(([label, value]) => (
                         <div key={label} className="bg-muted/50 rounded-lg p-3 border">
                           <p className="text-xs text-muted-foreground mb-1">{label}</p>
@@ -161,20 +191,15 @@ export default function LiveStatusPage() {
                         </div>
                       ))}
                     </div>
-
-                    {/* Note */}
                     {noteText && (
                       <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3">
                         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <p className="text-xs text-amber-800">{noteText}</p>
                       </div>
                     )}
-
-                    {/* Footer */}
-                    <div className="flex justify-between text-xs text-muted-foreground flex-wrap gap-1 pt-2 border-t">
-                      <span>Journey ID: {match.journey_id.slice(0, 16)}…</span>
-                      <span>Updated {match.age_seconds}s ago</span>
-                    </div>
+                    <p className="text-xs text-muted-foreground border-t pt-2">
+                      Updated {match.age_seconds}s ago · {match.journey_id.slice(0, 16)}…
+                    </p>
                   </article>
                 );
               })}
@@ -184,7 +209,7 @@ export default function LiveStatusPage() {
 
         <p className="text-xs text-amber-700 flex items-start gap-1.5 mt-4">
           <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          Automatic updates require this page to remain open; browsers may delay timers in the background. Map-derived station coordinates are approximate and must be verified.
+          Automatic updates require this page to remain open. Station coordinates are approximate.
         </p>
       </div>
     </div>
