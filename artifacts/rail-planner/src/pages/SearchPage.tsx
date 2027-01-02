@@ -118,7 +118,6 @@ export default function SearchPage() {
   }, [trackerFrom, trackerTo, fetchMatches]);
 
   const startTrip = useCallback(async (from: string, to: string) => {
-    if (!consent) return;
     if (activeIdRef.current) return;
     const bFrom = toBackendId(from);
     const bTo = toBackendId(to);
@@ -128,7 +127,7 @@ export default function SearchPage() {
       const j = await journeyApi.startJourney(bFrom, bTo, autoStop);
       activeIdRef.current = j.journey_id; persistJourneyId(j.journey_id); setJourney(j); captureAndSend();
     } catch (e: unknown) { setGeoError((e as Error).message); }
-  }, [consent, autoStop, captureAndSend]);
+  }, [autoStop, captureAndSend]);
 
   const endTrip = async () => {
     clearTimer(); const id = activeIdRef.current; activeIdRef.current = null; persistJourneyId(null);
@@ -231,6 +230,10 @@ export default function SearchPage() {
               <input type="checkbox" checked={autoStop} onChange={(e) => setAutoStop(e.target.checked)} disabled={isTracking} className="mt-0.5 accent-primary" />
               <span>Auto-stop after two GPS fixes within 150 m of destination.</span>
             </label>
+
+            {!isTracking && !journey && (
+              <p className="text-xs text-muted-foreground">Search a route above to automatically start live tracking.</p>
+            )}
 
             {isTracking && (
               <Button variant="destructive" className="w-full" onClick={endTrip}>
