@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, Ticket, User, CreditCard, CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Ticket, User, CreditCard, CheckCircle2, Plus, Trash2, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -444,18 +444,14 @@ export default function BookingPage() {
             </div>
 
             <div className="flex gap-3 flex-col sm:flex-row">
-              <Button
-                variant="outline"
-                className="flex-1"
-                onClick={() => setLocation("/")}
-              >
+              <Button variant="outline" className="flex-1" onClick={() => setLocation("/")}>
                 Book Another Ticket
               </Button>
-              <Button
-                className="flex-1 bg-secondary text-secondary-foreground hover:bg-secondary/90 font-bold"
-                onClick={() => setLocation("/tickets")}
-              >
+              <Button className="flex-1 bg-secondary text-secondary-foreground hover:bg-secondary/90 font-bold" onClick={() => setLocation("/tickets")}>
                 View My Tickets
+              </Button>
+              <Button className="flex-1 font-bold gap-2" onClick={() => setLocation("/")}>
+                <Radio className="w-4 h-4 animate-pulse" /> Start Trip
               </Button>
             </div>
           </div>

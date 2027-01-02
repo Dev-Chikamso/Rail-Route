@@ -10,9 +10,11 @@ import { useGeolocation, getNearestStation } from "@/hooks/useGeolocation";
 
 interface RouteSearchFormProps {
   onSearch?: (from: string, to: string, date: string, fromUserLocation?: boolean) => void;
+  onFromChange?: (from: string) => void;
+  onToChange?: (to: string) => void;
 }
 
-export function RouteSearchForm({ onSearch }: RouteSearchFormProps = {}) {
+export function RouteSearchForm({ onSearch, onFromChange, onToChange }: RouteSearchFormProps = {}) {
   const [, setLocation] = useLocation();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -33,7 +35,13 @@ export function RouteSearchForm({ onSearch }: RouteSearchFormProps = {}) {
 
   const handleFromChange = (val: string) => {
     setFrom(val);
-    setFromUserLocation(false); // user manually changed it
+    setFromUserLocation(false);
+    onFromChange?.(val);
+  };
+
+  const handleToChange = (val: string) => {
+    setTo(val);
+    onToChange?.(val);
   };
 
   const handleSearch = (e: React.FormEvent) => {
@@ -91,13 +99,13 @@ export function RouteSearchForm({ onSearch }: RouteSearchFormProps = {}) {
           <StationSelector stations={STATIONS} value={from} onChange={handleFromChange} placeholder="Origin Station" />
         </div>
         <div className="flex justify-center pb-1">
-          <button type="button" onClick={() => { setFrom(to); setTo(from); setFromUserLocation(false); }} className="h-9 w-9 rounded-full bg-secondary/20 hover:bg-secondary/40 flex items-center justify-center transition-all hover:scale-110" aria-label="Swap stations">
+          <button type="button" onClick={() => { handleFromChange(to); handleToChange(from); setFromUserLocation(false); }} className="h-9 w-9 rounded-full bg-secondary/20 hover:bg-secondary/40 flex items-center justify-center transition-all hover:scale-110" aria-label="Swap stations">
             <ArrowRightLeft className="w-4 h-4" />
           </button>
         </div>
         <div className="min-w-0">
           <label className="block text-xs font-semibold mb-1.5 text-muted-foreground uppercase tracking-wider">To</label>
-          <StationSelector stations={STATIONS} value={to} onChange={setTo} placeholder="Destination Station" />
+          <StationSelector stations={STATIONS} value={to} onChange={handleToChange} placeholder="Destination Station" />
         </div>
       </div>
 

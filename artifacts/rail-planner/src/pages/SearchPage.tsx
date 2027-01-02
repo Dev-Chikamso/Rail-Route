@@ -131,6 +131,15 @@ export default function SearchPage() {
 
   const isTracking = journey?.active === true;
 
+  const handleFromChange = (from: string) => {
+    setTrackerFrom(from);
+    setTrackerTo("");
+  };
+
+  const handleToChange = (to: string) => {
+    setTrackerTo(to);
+  };
+
   const handleSearch = (from: string, to: string, date: string, fromUserLocation?: boolean) => {
     const fromStation = STATIONS.find((s) => s.id === from);
     const toStation = STATIONS.find((s) => s.id === to);
@@ -199,7 +208,7 @@ export default function SearchPage() {
 
       {/* ── Search Form ── */}
       <div className="px-4 -mt-4 relative z-20">
-        <RouteSearchForm onSearch={handleSearch} />
+        <RouteSearchForm onSearch={handleSearch} onFromChange={handleFromChange} onToChange={handleToChange} />
       </div>
 
       {/* ── Trip Tracker (below search form) ── */}
