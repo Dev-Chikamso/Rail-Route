@@ -225,7 +225,30 @@ export function searchRoutes(fromQuery: string, toQuery: string, date: Date): Se
 // Exported for TripPage / LiveStatusPage
 export const TIMETABLE_EXPORT = TIMETABLE;
 
-// Blue Line stations for TripPage / LiveStatusPage (matches Railway_Tracker station IDs)
+// Maps frontend station IDs → Blue Line backend BL-* IDs
+const BLUE_LINE_ID_MAP: Record<string, string> = {
+  "marina-blue":      "BL-MAR",
+  "national-theatre": "BL-NAT",
+  "iganmu":           "BL-IGA",
+  "alaka":            "BL-ALA",
+  "surulere":         "BL-MIL",
+  "ojuelegba":        "BL-FES",
+  "itire":            "BL-ALK",
+  "kilo":             "BL-TRD",
+  "ijesha":           "BL-VOL",
+  "oshodi":           "BL-LAS",
+  "isolo":            "BL-LAS",
+  "ikotun":           "BL-LAS",
+  "igando":           "BL-LAS",
+  "festac":           "BL-FES",
+  "iyana-iba":        "BL-ALK",
+  "okokomaiko":       "BL-OKO",
+};
+
+export function toBlueLineId(stationId: string): string | null {
+  return BLUE_LINE_ID_MAP[stationId] ?? null;
+}
+
 export const BLUE_LINE_STATIONS_FRONTEND = [
   { id: "BL-MAR", name: "Marina" },
   { id: "BL-EER", name: "Ebute Ero" },

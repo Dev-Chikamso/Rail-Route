@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { STATIONS, SYSTEM_STATUS } from "@/lib/data";
+import { STATIONS, SYSTEM_STATUS, toBlueLineId } from "@/lib/data";
 import { RouteSearchForm } from "@/components/RouteSearchForm";
 import { FavoritesHistoryPanel, useFavoritesHistory } from "@/components/FavoritesHistory";
 import { Clock, ShieldCheck, Map, ArrowRight, Radio, MapPin, Navigation, Users, AlertCircle, Info, CheckCircle2, AlertTriangle } from "lucide-react";
@@ -96,18 +96,23 @@ export default function SearchPage() {
   useEffect(() => () => clearTimer(), []);
 
   const fetchMatches = useCallback(async () => {
-    if (!trackerFrom || !trackerTo) return;
+    const blFrom = toBlueLineId(trackerFrom);
+    const blTo = toBlueLineId(trackerTo);
+    if (!blFrom) return; // not a Blue Line station, skip silently
+    if (!blTo) return;   // need destination too
     setMatchStatus("searching");
     try {
       const excludeId = getPersistedJourneyId() ?? undefined;
-      const data = await journeyApi.getMatchingJourneys(trackerFrom, trackerTo, excludeId);
+      const data = await journeyApi.getMatchingJourneys(blFrom, blTo, excludeId);
       setMatches(data.matches); setBoardingStation(data.boarding_station);
       setMatchStatus(data.matches.length > 0 ? "found" : "waiting");
     } catch (e: unknown) { setMatchError((e as Error).message); setMatchStatus("error"); }
   }, [trackerFrom, trackerTo]);
 
   useEffect(() => {
-    if (!trackerFrom || !trackerTo) { setMatches([]); setMatchStatus("idle"); return; }
+    const blFrom = toBlueLineId(trackerFrom);
+    const blTo = toBlueLineId(trackerTo);
+    if (!blFrom || !blTo) { setMatches([]); setMatchStatus("idle"); return; }
     fetchMatches();
     const id = setInterval(fetchMatches, POLL_INTERVAL);
     return () => clearInterval(id);
@@ -116,9 +121,12 @@ export default function SearchPage() {
   const startTrip = useCallback(async (from: string, to: string) => {
     if (!consent) return;
     if (activeIdRef.current) return;
+    const blFrom = toBlueLineId(from);
+    const blTo = toBlueLineId(to);
+    if (!blFrom || !blTo) return; // not a Blue Line route, skip silently
     setGeoError(null);
     try {
-      const j = await journeyApi.startJourney(from, to, autoStop);
+      const j = await journeyApi.startJourney(blFrom, blTo, autoStop);
       activeIdRef.current = j.journey_id; persistJourneyId(j.journey_id); setJourney(j); captureAndSend();
     } catch (e: unknown) { setGeoError((e as Error).message); }
   }, [consent, autoStop, captureAndSend]);
@@ -293,7 +301,7 @@ export default function SearchPage() {
               Reports up to 40 minutes old may appear. Reports older than 5 minutes are marked stale and have no live ETA.
             </p>
             <div aria-live="polite">
-              {matchStatus === "idle" && <p className="text-sm text-muted-foreground text-center py-4">Select your route above to see matching trains.</p>}
+              {matchStatus === "idle" && <p className="text-sm text-muted-foreground text-center py-4">{toBlueLineId(trackerFrom) ? "Select destination to see matching trains." : trackerFrom ? "Live matching is available for Blue Line routes only." : "Select your route above to see matching trains."}</p>}
               {matchStatus === "searching" && <p className="text-sm text-muted-foreground">Searching…</p>}
               {matchStatus === "error" && <p className="text-sm text-destructive">{matchError}</p>}
               {matchStatus === "waiting" && <p className="text-sm text-muted-foreground">No fresh matching train updates yet.</p>}
