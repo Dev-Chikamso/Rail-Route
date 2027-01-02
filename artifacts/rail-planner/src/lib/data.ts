@@ -225,8 +225,9 @@ export function searchRoutes(fromQuery: string, toQuery: string, date: Date): Se
 // Exported for TripPage / LiveStatusPage
 export const TIMETABLE_EXPORT = TIMETABLE;
 
-// Maps frontend station IDs → Blue Line backend BL-* IDs
-const BLUE_LINE_ID_MAP: Record<string, string> = {
+// Maps frontend station IDs → backend station IDs (all lines)
+export const FRONTEND_TO_BACKEND_ID: Record<string, string> = {
+  // LAMATA Blue Line
   "marina-blue":      "BL-MAR",
   "national-theatre": "BL-NAT",
   "iganmu":           "BL-IGA",
@@ -243,27 +244,44 @@ const BLUE_LINE_ID_MAP: Record<string, string> = {
   "festac":           "BL-FES",
   "iyana-iba":        "BL-ALK",
   "okokomaiko":       "BL-OKO",
+  // LAMATA Red Line
+  "agbado":           "RL-ABD",
+  "iju":              "RL-IJU",
+  "agege":            "RL-AGG",
+  "ikeja":            "RL-IKJ",
+  "mushin":           "RL-MSH",
+  "yaba":             "RL-YBA",
+  "ebute-metta":      "RL-EBM",
+  "marina-red":       "RL-MAR",
+  // NRC Western Line
+  "iddo":             "WL-IDO",
+  "abeokuta":         "WL-ABK",
+  "ibadan":           "WL-IBD",
+  "ilorin":           "WL-ILR",
+  "jebba":            "WL-JEB",
+  "minna":            "WL-MNA",
+  "kaduna":           "WL-KDN",
+  "zaria":            "WL-ZAR",
+  "kano":             "WL-KNO",
+  // Abuja–Kaduna SGR
+  "idu":              "AK-IDU",
+  "rigachikun":       "AK-RGC",
+  // Eastern Line
+  "ph-port-harcourt": "EL-PHC",
+  "aba":              "EL-ABA",
+  "enugu":            "EL-ENU",
+  // Warri–Lagos
+  "warri":            "WR-WAR",
+  "sapele":           "WR-SAP",
+  "benin-city":       "WR-BNC",
 };
 
-export function toBlueLineId(stationId: string): string | null {
-  return BLUE_LINE_ID_MAP[stationId] ?? null;
+export function toBackendId(stationId: string): string | null {
+  return FRONTEND_TO_BACKEND_ID[stationId] ?? null;
 }
 
-export const BLUE_LINE_STATIONS_FRONTEND = [
-  { id: "BL-MAR", name: "Marina" },
-  { id: "BL-EER", name: "Ebute Ero" },
-  { id: "BL-ID",  name: "Iddo" },
-  { id: "BL-NAT", name: "National Theatre" },
-  { id: "BL-IGA", name: "Iganmu" },
-  { id: "BL-ALA", name: "Alaba" },
-  { id: "BL-MIL", name: "Mile 2" },
-  { id: "BL-FES", name: "Festac" },
-  { id: "BL-ALK", name: "Alakija" },
-  { id: "BL-TRD", name: "Trade Fair" },
-  { id: "BL-VOL", name: "Volkswagen" },
-  { id: "BL-LAS", name: "LASU" },
-  { id: "BL-OKO", name: "Okokomaiko" },
-];
+// Keep old export name for any remaining references
+export const toBlueLineId = toBackendId;
 
 export const SYSTEM_STATUS = {
   overallStatus: "operational" as const,

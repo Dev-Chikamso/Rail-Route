@@ -18,8 +18,7 @@ export default function LiveStatusPage() {
 
   const fetchAll = useCallback(async () => {
     try {
-      // BL-MAR → BL-OKO covers the full Blue Line — returns all active journeys on it
-      const data = await journeyApi.getMatchingJourneys("BL-MAR", "BL-OKO");
+      const data = await journeyApi.getMatchingJourneys();
       setMatches(data.matches);
       setStatus(data.matches.length > 0 ? "found" : "empty");
     } catch (e: unknown) {

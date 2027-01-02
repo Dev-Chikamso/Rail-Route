@@ -2,15 +2,15 @@ import { Router } from "express";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "@workspace/db";
 import { journeysTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
-  BLUE_LINE_STATIONS,
-  BLUE_LINE_BY_ID,
-  BLUE_LINE_INDEX,
+  ALL_STATIONS,
+  STATIONS_BY_ID,
+  LINES,
   getRoutePlan,
   getDistanceKm,
   getTripStatus,
-} from "../data/blue-line";
+} from "../data/all-lines";
 
 const router = Router();
 
@@ -21,13 +21,13 @@ const MAX_DISTANCE_FROM_ROUTE_KM = 20.0;
 const MIN_TRAIN_SPEED_KMH = 5.0;
 const MAX_TRAIN_SPEED_KMH = 160.0;
 
-// GET /blue-line/stations
-router.get("/blue-line/stations", (_req, res) => {
-  res.json({ line: "Blue Line", direction: "Marina to Okokomaiko", stations: BLUE_LINE_STATIONS });
+// GET /stations
+router.get("/stations", (_req, res) => {
+  res.json({ stations: ALL_STATIONS });
 });
 
-// POST /blue-line/journeys
-router.post("/blue-line/journeys", async (req, res) => {
+// POST /journeys
+router.post("/journeys", async (req, res) => {
   const { origin_station_id, destination_station_id, auto_stop_at_destination = false } = req.body ?? {};
 
   if (typeof auto_stop_at_destination !== "boolean") {
@@ -46,7 +46,7 @@ router.post("/blue-line/journeys", async (req, res) => {
   const journeyId = uuidv4();
   const now = new Date();
 
-  const journey = {
+  await db.insert(journeysTable).values({
     journeyId,
     originStationId: route.origin.station_id,
     originStation: route.origin.name,
@@ -60,14 +60,14 @@ router.post("/blue-line/journeys", async (req, res) => {
     createdAt: now,
     status: "waiting_for_location",
     statusCode: "waiting_for_location",
-  };
+  });
 
-  await db.insert(journeysTable).values(journey);
-  res.json(toResponse(await db.select().from(journeysTable).where(eq(journeysTable.journeyId, journeyId)).then((r) => r[0])));
+  const [created] = await db.select().from(journeysTable).where(eq(journeysTable.journeyId, journeyId));
+  res.json(toResponse(created));
 });
 
-// POST /blue-line/journeys/:journeyId/location
-router.post("/blue-line/journeys/:journeyId/location", async (req, res) => {
+// POST /journeys/:journeyId/location
+router.post("/journeys/:journeyId/location", async (req, res) => {
   const { journeyId } = req.params;
   const { lat, lng, accuracy } = req.body ?? {};
 
@@ -88,22 +88,20 @@ router.post("/blue-line/journeys/:journeyId/location", async (req, res) => {
   const prevLocation = journey.currentLocation;
 
   let measuredSpeedKmh: number | null = null;
-  let distanceMovedKm = 0;
-  let elapsedSeconds = 0;
 
   if (prevLocation) {
     const prevTime = new Date(prevLocation.timestamp);
-    elapsedSeconds = Math.max(0, (now.getTime() - prevTime.getTime()) / 1000);
-    distanceMovedKm = getDistanceKm(prevLocation.latitude, prevLocation.longitude, latitude, longitude);
+    const elapsedSeconds = Math.max(0, (now.getTime() - prevTime.getTime()) / 1000);
+    const distanceMovedKm = getDistanceKm(prevLocation.latitude, prevLocation.longitude, latitude, longitude);
     if (elapsedSeconds > 0) measuredSpeedKmh = (distanceMovedKm / elapsedSeconds) * 3600;
   }
 
-  const dest = BLUE_LINE_BY_ID[journey.destinationStationId];
+  const dest = STATIONS_BY_ID[journey.destinationStationId];
   let distanceToDest: number | null = null;
   let etaMins: number | null = null;
 
-  if (dest.latitude != null) {
-    distanceToDest = getDistanceKm(latitude, longitude, dest.latitude!, dest.longitude!);
+  if (dest) {
+    distanceToDest = getDistanceKm(latitude, longitude, dest.latitude, dest.longitude);
     if (measuredSpeedKmh && measuredSpeedKmh > 0) {
       etaMins = Math.round((distanceToDest / measuredSpeedKmh) * 60 * 10) / 10;
     }
@@ -130,11 +128,11 @@ router.post("/blue-line/journeys/:journeyId/location", async (req, res) => {
 
   let tripStatus: { code: string; label: string; summary: string };
   if (arrived) {
-    tripStatus = { code: "arrived", label: "Arrived; sharing stopped", summary: `Two consecutive GPS fixes were within ${ARRIVAL_RADIUS_METERS} m of the destination.` };
+    tripStatus = { code: "arrived", label: "Arrived; sharing stopped", summary: `Within ${ARRIVAL_RADIUS_METERS}m of destination.` };
   } else if (delayMins != null) {
     tripStatus = getTripStatus(delayMins);
   } else {
-    tripStatus = { code: "awaiting_gps", label: "Waiting for another GPS update", summary: "Share another location update to estimate speed and arrival time." };
+    tripStatus = { code: "awaiting_gps", label: "Waiting for another GPS update", summary: "Share another location to estimate speed." };
   }
 
   const currentLocation = {
@@ -161,40 +159,52 @@ router.post("/blue-line/journeys/:journeyId/location", async (req, res) => {
     ...(arrived ? { endedAt: now } : {}),
   }).where(eq(journeysTable.journeyId, journeyId));
 
-  const updated = await db.select().from(journeysTable).where(eq(journeysTable.journeyId, journeyId)).then((r) => r[0]);
+  const [updated] = await db.select().from(journeysTable).where(eq(journeysTable.journeyId, journeyId));
   res.json({ ...toResponse(updated), previous_location: prevLocation, arrived });
 });
 
-// POST /blue-line/journeys/:journeyId/end
-router.post("/blue-line/journeys/:journeyId/end", async (req, res) => {
+// POST /journeys/:journeyId/end
+router.post("/journeys/:journeyId/end", async (req, res) => {
   const { journeyId } = req.params;
   const [journey] = await db.select().from(journeysTable).where(eq(journeysTable.journeyId, journeyId));
   if (!journey) { res.status(404).json({ error: "Journey not found." }); return; }
   await db.update(journeysTable).set({ active: false, endedAt: new Date() }).where(eq(journeysTable.journeyId, journeyId));
-  res.json(toResponse(await db.select().from(journeysTable).where(eq(journeysTable.journeyId, journeyId)).then((r) => r[0])));
+  const [ended] = await db.select().from(journeysTable).where(eq(journeysTable.journeyId, journeyId));
+  res.json(toResponse(ended));
 });
 
-// GET /blue-line/journeys/:journeyId
-router.get("/blue-line/journeys/:journeyId", async (req, res) => {
+// GET /journeys/:journeyId
+router.get("/journeys/:journeyId", async (req, res) => {
   const [journey] = await db.select().from(journeysTable).where(eq(journeysTable.journeyId, req.params.journeyId));
   if (!journey) { res.status(404).json({ error: "Journey not found." }); return; }
   res.json(toResponse(journey));
 });
 
-// GET /blue-line/matching-journeys?origin_station_id=X&destination_station_id=Y&exclude_journey_id=Z
-router.get("/blue-line/matching-journeys", async (req, res) => {
+// GET /matching-journeys?origin_station_id=X&destination_station_id=Y&exclude_journey_id=Z
+router.get("/matching-journeys", async (req, res) => {
   const { origin_station_id, destination_station_id, exclude_journey_id } = req.query as Record<string, string>;
 
   let route: ReturnType<typeof getRoutePlan>;
   try {
-    route = getRoutePlan(origin_station_id, destination_station_id);
-  } catch (e: unknown) {
-    res.status(422).json({ error: (e as Error).message });
+    route = getRoutePlan(origin_station_id ?? "", destination_station_id ?? "");
+  } catch {
+    // If no specific route, return all active journeys
+    const now = new Date();
+    const activeJourneys = await db.select().from(journeysTable).where(eq(journeysTable.active, true));
+    const matches = activeJourneys
+      .filter((j) => j.journeyId !== exclude_journey_id && j.currentLocation && j.lastUpdatedAt)
+      .filter((j) => {
+        const age = (now.getTime() - j.lastUpdatedAt!.getTime()) / 1000;
+        return age >= 0 && age <= MATCH_WINDOW_SECONDS;
+      })
+      .map((j) => buildMatchResult(j, now, null));
+    res.json({ status: matches.length ? "found" : "waiting", boarding_station: null, matches });
     return;
   }
 
   const boardingStation = route.origin;
-  const boardingIndex = BLUE_LINE_INDEX[origin_station_id];
+  const lineStations = LINES[route.line] ?? [];
+  const boardingIndex = lineStations.findIndex((s) => s.station_id === origin_station_id);
   const now = new Date();
 
   const activeJourneys = await db.select().from(journeysTable).where(eq(journeysTable.active, true));
@@ -203,60 +213,18 @@ router.get("/blue-line/matching-journeys", async (req, res) => {
     .filter((j) => j.journeyId !== exclude_journey_id)
     .filter((j) => {
       if (!j.currentLocation || !j.lastUpdatedAt) return false;
-      const ageSeconds = (now.getTime() - j.lastUpdatedAt.getTime()) / 1000;
-      if (ageSeconds < 0 || ageSeconds > MATCH_WINDOW_SECONDS) return false;
-      const srcOriginIdx = BLUE_LINE_INDEX[j.originStationId];
-      const srcDestIdx = BLUE_LINE_INDEX[j.destinationStationId];
-      return srcOriginIdx !== undefined && srcDestIdx !== undefined && srcOriginIdx <= boardingIndex && boardingIndex <= srcDestIdx;
+      const age = (now.getTime() - j.lastUpdatedAt.getTime()) / 1000;
+      if (age < 0 || age > MATCH_WINDOW_SECONDS) return false;
+      // Must be on the same line and pass through the boarding station
+      const jLine = LINES[route.line] ?? [];
+      const srcOi = jLine.findIndex((s) => s.station_id === j.originStationId);
+      const srcDi = jLine.findIndex((s) => s.station_id === j.destinationStationId);
+      if (srcOi === -1 || srcDi === -1) return false;
+      const minIdx = Math.min(srcOi, srcDi);
+      const maxIdx = Math.max(srcOi, srcDi);
+      return minIdx <= boardingIndex && boardingIndex <= maxIdx;
     })
-    .map((j) => {
-      const loc = j.currentLocation!;
-      const ageSeconds = Math.round((now.getTime() - j.lastUpdatedAt!.getTime()) / 1000);
-      const locationIsStale = ageSeconds > LOCATION_STALE_AFTER_SECONDS;
-
-      const srcOriginIdx = BLUE_LINE_INDEX[j.originStationId];
-      const srcDestIdx = BLUE_LINE_INDEX[j.destinationStationId];
-      const srcStations = BLUE_LINE_STATIONS.slice(srcOriginIdx, srcDestIdx + 1);
-      const distancesFromRoute = srcStations
-        .filter((s) => s.latitude != null)
-        .map((s) => getDistanceKm(loc.latitude, loc.longitude, s.latitude!, s.longitude!));
-      const distanceFromRouteKm = distancesFromRoute.length ? Math.min(...distancesFromRoute) : null;
-      const isNearRoute = distanceFromRouteKm != null ? distanceFromRouteKm <= MAX_DISTANCE_FROM_ROUTE_KM : null;
-
-      const distanceKm = boardingStation.latitude != null
-        ? getDistanceKm(loc.latitude, loc.longitude, boardingStation.latitude!, boardingStation.longitude!)
-        : null;
-
-      const speedKmh = j.measuredSpeedKmh ?? 0;
-      const etaMinutes =
-        distanceKm != null && speedKmh >= MIN_TRAIN_SPEED_KMH && speedKmh <= MAX_TRAIN_SPEED_KMH && !locationIsStale
-          ? Math.round((distanceKm / speedKmh) * 60 * 10) / 10
-          : null;
-
-      return {
-        journey_id: j.journeyId,
-        origin_station: j.originStation,
-        destination_station: j.destinationStation,
-        boarding_station: boardingStation.name,
-        current_location: loc,
-        last_updated_at: j.lastUpdatedAt!.toISOString(),
-        age_seconds: ageSeconds,
-        location_is_stale: locationIsStale,
-        measured_speed_kmh: j.measuredSpeedKmh,
-        distance_to_boarding_km: distanceKm != null ? Math.round(distanceKm * 1000) / 1000 : null,
-        distance_from_route_km: distanceFromRouteKm != null ? Math.round(distanceFromRouteKm * 1000) / 1000 : null,
-        is_near_route: isNearRoute,
-        estimated_time_to_boarding_min: etaMinutes,
-        coordinate_status: boardingStation.coordinate_status,
-        distance_is_approximate: boardingStation.coordinate_status !== "verified",
-      };
-    })
-    .sort((a, b) => {
-      if (a.location_is_stale !== b.location_is_stale) return a.location_is_stale ? 1 : -1;
-      if ((a.estimated_time_to_boarding_min == null) !== (b.estimated_time_to_boarding_min == null))
-        return a.estimated_time_to_boarding_min == null ? 1 : -1;
-      return (a.estimated_time_to_boarding_min ?? Infinity) - (b.estimated_time_to_boarding_min ?? Infinity);
-    });
+    .map((j) => buildMatchResult(j, now, boardingStation));
 
   res.json({
     status: matches.length ? "found" : "waiting",
@@ -264,6 +232,51 @@ router.get("/blue-line/matching-journeys", async (req, res) => {
     matches,
   });
 });
+
+// Keep old blue-line routes as aliases for backwards compatibility
+router.post("/blue-line/journeys", async (req, res) => {
+  // Map old blue-line station IDs if needed, then forward
+  req.url = "/journeys";
+  router.handle(req, res, () => {});
+});
+
+function buildMatchResult(j: typeof journeysTable.$inferSelect, now: Date, boardingStation: { station_id: string; name: string; latitude: number; longitude: number } | null) {
+  const loc = j.currentLocation!;
+  const ageSeconds = Math.round((now.getTime() - j.lastUpdatedAt!.getTime()) / 1000);
+  const locationIsStale = ageSeconds > LOCATION_STALE_AFTER_SECONDS;
+
+  // Distance from route
+  const routeStations = (j.routeStationIds ?? []).map((id) => STATIONS_BY_ID[id]).filter(Boolean);
+  const distancesFromRoute = routeStations.map((s) => getDistanceKm(loc.latitude, loc.longitude, s.latitude, s.longitude));
+  const distanceFromRouteKm = distancesFromRoute.length ? Math.min(...distancesFromRoute) : null;
+  const isNearRoute = distanceFromRouteKm != null ? distanceFromRouteKm <= MAX_DISTANCE_FROM_ROUTE_KM : null;
+
+  const distanceKm = boardingStation
+    ? getDistanceKm(loc.latitude, loc.longitude, boardingStation.latitude, boardingStation.longitude)
+    : null;
+
+  const speedKmh = j.measuredSpeedKmh ?? 0;
+  const etaMinutes =
+    distanceKm != null && speedKmh >= MIN_TRAIN_SPEED_KMH && speedKmh <= MAX_TRAIN_SPEED_KMH && !locationIsStale
+      ? Math.round((distanceKm / speedKmh) * 60 * 10) / 10
+      : null;
+
+  return {
+    journey_id: j.journeyId,
+    origin_station: j.originStation,
+    destination_station: j.destinationStation,
+    boarding_station: boardingStation?.name ?? null,
+    current_location: loc,
+    last_updated_at: j.lastUpdatedAt!.toISOString(),
+    age_seconds: ageSeconds,
+    location_is_stale: locationIsStale,
+    measured_speed_kmh: j.measuredSpeedKmh,
+    distance_to_boarding_km: distanceKm != null ? Math.round(distanceKm * 1000) / 1000 : null,
+    distance_from_route_km: distanceFromRouteKm != null ? Math.round(distanceFromRouteKm * 1000) / 1000 : null,
+    is_near_route: isNearRoute,
+    estimated_time_to_boarding_min: etaMinutes,
+  };
+}
 
 function isValidCoord(lat: unknown, lng: unknown): boolean {
   const la = parseFloat(String(lat));

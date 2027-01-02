@@ -1,7 +1,7 @@
 // Journey API client — talks to the Express backend (Railway_Tracker logic)
 
 const API_ROOT = (import.meta as unknown as { env: Record<string, string> }).env.VITE_API_URL ?? "";
-const BASE = `${API_ROOT}/api/blue-line`;
+const BASE = `${API_ROOT}/api`;
 
 export interface GpsPing {
   lat: number;
@@ -82,10 +82,12 @@ export const journeyApi = {
   getJourney: (journeyId: string) =>
     req<JourneyResponse>(`${BASE}/journeys/${encodeURIComponent(journeyId)}`),
 
-  getMatchingJourneys: (originId: string, destId: string, excludeId?: string) => {
-    const params = new URLSearchParams({ origin_station_id: originId, destination_station_id: destId });
+  getMatchingJourneys: (originId?: string, destId?: string, excludeId?: string) => {
+    const params = new URLSearchParams();
+    if (originId) params.set("origin_station_id", originId);
+    if (destId) params.set("destination_station_id", destId);
     if (excludeId) params.set("exclude_journey_id", excludeId);
-    return req<{ status: string; boarding_station: string; matches: MatchingJourney[] }>(`${BASE}/matching-journeys?${params}`);
+    return req<{ status: string; boarding_station: string | null; matches: MatchingJourney[] }>(`${BASE}/matching-journeys?${params}`);
   },
 };
 
